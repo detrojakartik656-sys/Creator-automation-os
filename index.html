@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Autopilot</title>
+<style>
+:root{--bg:#f3efe9;--panel:#fffdf9;--ink:#1d1a2b;--mute:#6a6679;--line:#ddd6ca;--acc:#5b3df5;--acc-ink:#fff;--warn:#b3412a;--ok:#1d7a4d;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#14121e;--panel:#1d1a2b;--ink:#ece9f7;--mute:#9a96b0;--line:#33304a;--acc:#9d8cff;--acc-ink:#15102e;--warn:#ff8f78;--ok:#58d39a;color-scheme:dark}}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Trebuchet MS",system-ui,sans-serif;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+main{max-width:860px;margin:0 auto;padding:24px 16px 70px}
+h1{font:800 1.9rem Georgia,serif;margin:0}h2{font:700 1.1rem Georgia,serif;margin:0 0 10px}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+nav{display:flex;gap:2px;border-bottom:2px solid var(--line);margin-bottom:16px;overflow-x:auto}
+nav button{background:none;border:0;padding:10px 14px;font:inherit;color:var(--mute);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap}
+nav button[aria-selected=true]{color:var(--ink);font-weight:700;border-color:var(--acc)}
+[hidden]{display:none!important}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:14px}
+label{display:block;font-weight:700;font-size:.88rem;margin:12px 0 4px}
+input,select,textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:9px 10px}
+textarea{min-height:80px;resize:vertical}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.btn{font:inherit;font-weight:700;background:var(--acc);color:var(--acc-ink);border:0;border-radius:5px;padding:9px 14px;cursor:pointer;margin:12px 8px 0 0}
+.btn.ghost{background:none;color:var(--ink);border:1px solid var(--line)}.btn.danger{background:var(--warn);color:#fff}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.hint,.meta{color:var(--mute);font-size:.88rem;margin:6px 0 0}
+.msg{font-size:.92rem;margin-top:10px;min-height:1.3em}.msg.err{color:var(--warn)}
+.item{border-top:1px solid var(--line);padding:12px 0}.item:first-child{border-top:0}
+.pill{display:inline-block;font-size:.78rem;font-weight:700;padding:1px 8px;border-radius:99px;border:1px solid var(--line);margin-left:6px}
+.pill.posted{color:var(--ok)}.pill.failed{color:var(--warn)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px}.stat b{display:block;font:800 1.4rem Georgia,serif}.stat span{color:var(--mute);font-size:.84rem}
+</style>
+</head>
+<body>
+<main>
+<div id="auth">
+  <h1>Autopilot</h1>
+  <p class="hint">Plan Instagram posts and let AI draft replies to your comments and DMs, using your own AI key.</p>
+  <div class="panel">
+    <label for="aEmail">Email</label><input id="aEmail" type="email" autocomplete="email">
+    <label for="aPw">Password (10+ characters)</label><input id="aPw" type="password" autocomplete="current-password">
+    <label for="aInv">Invite code (if you were given one)</label><input id="aInv" autocomplete="off">
+    <button class="btn" id="login">Log in</button><button class="btn ghost" id="signup">Sign up</button>
+    <div class="msg" id="aMsg" role="status"></div>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <header><h1>Autopilot</h1><div><span class="meta" id="who"></span> <button class="btn ghost" id="logout" style="margin:0 0 0 8px">Log out</button></div></header>
+  <nav role="tablist">
+    <button role="tab" data-t="home" aria-selected="true">Home</button>
+    <button role="tab" data-t="create" aria-selected="false">Create</button>
+    <button role="tab" data-t="posts" aria-selected="false">Posts</button>
+    <button role="tab" data-t="replies" aria-selected="false">Replies</button>
+    <button role="tab" data-t="settings" aria-selected="false">Settings</button>
+  </nav>
+
+  <section id="t-home">
+    <div class="panel"><h2>Instagram</h2><div id="igState" class="hint"></div>
+      <button class="btn" id="igConnect">Connect Instagram</button><button class="btn ghost" id="igOff" hidden>Disconnect</button>
+      <p class="hint">Needs a Creator or Business account. You approve exactly what this app can do on Instagram's own screen.</p>
+      <div class="msg" id="hMsg" role="status"></div></div>
+    <div class="stats" id="stats"></div>
+  </section>
+
+  <section id="t-create" hidden>
+    <div class="panel"><h2>Write with AI</h2>
+      <div class="row"><div><label for="cTool">Tool</label><select id="cTool">
+        <option value="plan">Content plan (several posts)</option><option value="ideas">Post ideas</option><option value="caption">Caption + hashtags</option>
+        <option value="hooks">Hook writer</option><option value="repurpose">Repurpose long content</option><option value="script">Short video script</option></select></div>
+      <div id="planOpts" class="row" style="grid-column:span 1"><div><label for="cCount">Posts</label><input id="cCount" type="number" min="1" max="14" value="7"></div><div><label for="cDays">Over days</label><input id="cDays" type="number" min="1" max="30" value="14"></div></div></div>
+      <label for="cIn">Topic, goal or text</label><textarea id="cIn" placeholder="Launching my budget travel e-book"></textarea>
+      <p class="hint">Uses your saved AI key and your voice from Settings. Up to 60 generations a day.</p>
+      <button class="btn" id="cGo">Generate</button><div class="msg" id="cMsg" role="status"></div>
+      <div id="cOut"></div></div>
+  </section>
+
+  <section id="t-posts" hidden>
+    <div class="panel"><h2>Schedule a post</h2>
+      <div class="row">
+        <div><label for="pWhen">Date and time</label><input id="pWhen" type="datetime-local"></div>
+        <div><label for="pType">Type</label><select id="pType"><option>IMAGE</option><option>REELS</option><option>CAROUSEL</option><option>STORIES</option></select></div>
+      </div>
+      <label for="pMedia">Media link(s), https, comma separated for carousels</label><input id="pMedia" placeholder="https://...">
+      <label for="pFile">Or upload a file (jpg, png, mp4, mov)</label><input id="pFile" type="file" accept="image/jpeg,image/png,video/mp4,video/quicktime">
+      <label for="pCap">Caption</label><textarea id="pCap"></textarea>
+      <label for="pFirst">First comment (optional, good for hashtags)</label><input id="pFirst">
+      <label><input id="pAi" type="checkbox" style="width:auto"> Label as AI-generated</label>
+      <button class="btn" id="pAdd">Schedule</button><div class="msg" id="pMsg" role="status"></div></div>
+    <div class="panel"><h2>Your posts</h2><div id="postList"><p class="hint">Nothing scheduled yet.</p></div></div>
+  </section>
+
+  <section id="t-replies" hidden>
+    <div class="panel"><h2>Drafts waiting for you</h2><div id="drafts"><p class="hint">No drafts.</p></div></div>
+    <div class="panel"><h2>Needs you (the AI skipped these)</h2><div id="review"><p class="hint">Nothing here.</p></div></div>
+  </section>
+
+  <section id="t-settings" hidden>
+    <div class="panel"><h2>Your AI key</h2>
+      <div class="row"><div><label for="sProv">Provider</label><select id="sProv"><option value="anthropic">Anthropic</option><option value="openai">OpenAI</option><option value="custom">Custom (OpenAI-compatible)</option></select></div>
+      <div><label for="sModel">Model</label><input id="sModel"></div></div>
+      <div id="baseWrap" hidden><label for="sBase">Base URL (https, public address)</label><input id="sBase"></div>
+      <label for="sKey">API key <span class="meta" id="keyHint"></span></label><input id="sKey" type="password" autocomplete="off" placeholder="Leave empty to keep the saved key">
+      <p class="hint">Stored encrypted on the server and only used to write your replies. Use a key with a spending limit.</p></div>
+    <div class="panel"><h2>Replies</h2>
+      <label for="sMode">Mode</label><select id="sMode"><option value="off">Off</option><option value="review">Drafts only (you approve each reply)</option><option value="auto">Automatic (sends after a short delay)</option></select>
+      <label for="sMax">Max replies per day</label><input id="sMax" type="number" min="0" max="500">
+      <label for="sPers">Your voice</label><input id="sPers" placeholder="warm, funny, short">
+      <label for="sRules">Rules</label><textarea id="sRules" placeholder="Never promise refunds. Always end with a question."></textarea>
+      <label for="sKw">Keyword DMs, one per line: word, word =&gt; message</label><textarea id="sKw" placeholder="link, price => Thanks! Here is the link: https://..."></textarea></div>
+    <div class="panel"><h2>Safety</h2><label><input id="sPause" type="checkbox" style="width:auto"> Pause everything (no posts, no replies)</label></div>
+    <button class="btn" id="sSave">Save settings</button><div class="msg" id="sMsg" role="status"></div>
+    <div class="panel" style="margin-top:20px"><h2>Delete my account</h2><p class="hint">Removes your posts, drafts, saved keys and uploads.</p>
+      <label for="dPw">Confirm password</label><input id="dPw" type="password"><button class="btn danger" id="dDel">Delete account</button></div>
+  </section>
+</div>
+</main>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)},tok='';
+try{tok=localStorage.getItem('ap.t')||''}catch(e){}
+function msg(id,t,err){var e=$(id);e.textContent=t;e.className='msg'+(err?' err':'')}
+async function api(p,m,b,raw){
+  var h={};if(tok)h.Authorization='Bearer '+tok;if(b&&!raw)h['Content-Type']='application/json';
+  var r=await fetch(p,{method:m||'GET',headers:h,body:b?(raw?b:JSON.stringify(b)):undefined});
+  var d=await r.json().catch(function(){return{}});
+  if(r.status===401&&tok){out();throw new Error('Please log in again')}
+  if(!r.ok)throw new Error(d.error||'Error '+r.status);return d}
+function el(tag,txt,cls){var e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e}
+function btn(t,fn,ghost){var b=el('button',t,'btn'+(ghost?' ghost':''));b.style.margin='8px 8px 0 0';b.onclick=fn;return b}
+function out(){tok='';try{localStorage.removeItem('ap.t')}catch(e){}$('app').hidden=true;$('auth').hidden=false}
+
+async function auth(kind){
+  try{var d=await api('/api/'+kind,'POST',{email:$('aEmail').value,password:$('aPw').value,invite:$('aInv').value});
+    tok=d.token;try{localStorage.setItem('ap.t',tok)}catch(e){}start()}catch(e){msg('aMsg',e.message,true)}}
+$('login').onclick=function(){auth('login')};$('signup').onclick=function(){auth('signup')};
+$('logout').onclick=out;
+
+document.querySelectorAll('nav button').forEach(function(b){b.onclick=function(){
+  document.querySelectorAll('nav button').forEach(function(x){x.setAttribute('aria-selected',x===b)});
+  ['home','create','posts','replies','settings'].forEach(function(t){$('t-'+t).hidden=t!==b.dataset.t});
+  if(b.dataset.t==='posts')loadPosts();if(b.dataset.t==='replies')loadReplies();if(b.dataset.t==='home')loadHome()}});
+
+var me=null;
+async function start(){
+  try{me=await api('/api/me')}catch(e){return}
+  $('auth').hidden=true;$('app').hidden=false;$('who').textContent=me.email;
+  var s=me.settings;$('sProv').value=s.ai_provider;$('sModel').value=s.ai_model;$('sBase').value=s.ai_base;$('baseWrap').hidden=s.ai_provider!=='custom';
+  $('keyHint').textContent=s.has_key?'(saved)':'(not set)';$('sMode').value=s.reply_mode;$('sMax').value=s.max_replies;
+  $('sPers').value=s.brand.persona||'';$('sRules').value=s.brand.rules||'';
+  $('sKw').value=(s.brand.keywordDMs||[]).map(function(k){return k.match.join(', ')+' => '+k.dm}).join('\n');$('sPause').checked=me.paused;
+  loadHome();
+  var h=location.hash;if(h==='#ig_ok')msg('hMsg','Instagram connected.');if(h==='#ig_error')msg('hMsg','Could not connect Instagram. Try again.',true);if(h==='#ig_taken')msg('hMsg','That Instagram account is already linked to another login.',true);
+}
+async function loadHome(){
+  me=await api('/api/me');var g=me.ig,st='';
+  if(!g.connected)st='Not connected.';else if(g.status!=='ok')st='Connection expired. Please reconnect.';else st='Connected as @'+(g.username||'your account')+'.';
+  if(me.paused)st+=' Everything is paused.';
+  $('igState').textContent=st;$('igConnect').textContent=g.connected?'Reconnect Instagram':'Connect Instagram';$('igOff').hidden=!g.connected;
+  var s=await api('/api/stats'),box=$('stats');box.innerHTML='';
+  [[s.posts.scheduled||0,'scheduled'],[s.posts.posted||0,'posted'],[s.posts.failed||0,'failed'],[s.drafts,'drafts to approve'],[s.needsYou,'need you'],[s.repliesToday,'replies today']].forEach(function(x){var d=el('div',undefined,'stat');d.append(el('b',x[0]),el('span',x[1]));box.append(d)})}
+$('igConnect').onclick=async function(){try{var d=await api('/api/ig/start','POST');location.href=d.url}catch(e){msg('hMsg',e.message,true)}};
+$('igOff').onclick=async function(){if(!confirm('Disconnect Instagram? Scheduled posts will wait until you reconnect.'))return;await api('/api/ig/disconnect','POST');loadHome()};
+
+// create
+function goTab(t){document.querySelector('nav button[data-t="'+t+'"]').click()}
+function useInPost(caption,day,fmt){
+  goTab('posts');$('pCap').value=caption;if(fmt)$('pType').value=fmt;
+  var d=new Date();d.setDate(d.getDate()+(day||1));d.setHours(18,30,0,0);
+  $('pWhen').value=new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);msg('pMsg','Added to the form. Add your media, then schedule.')}
+$('cTool').onchange=function(){$('planOpts').hidden=$('cTool').value!=='plan'};
+$('cGo').onclick=async function(){
+  var box=$('cOut');box.innerHTML='';msg('cMsg','Writing…');$('cGo').disabled=true;
+  try{var t=$('cTool').value,d=await api('/api/generate','POST',{tool:t,input:$('cIn').value,count:$('cCount').value,days:$('cDays').value});
+    if(d.plan){d.plan.forEach(function(p){var it=el('div',undefined,'item');it.append(el('b','Day '+p.day+' · '+p.format),el('div',p.post,'meta'));
+      it.append(btn('Use for a post',function(){useInPost(p.post,p.day,p.format)}));box.append(it)});msg('cMsg',d.plan.length+' posts planned. Tap "Use for a post" to schedule each one.')}
+    else{var o=el('div',d.text);o.style.whiteSpace='pre-wrap';box.append(o);
+      box.append(btn('Copy',function(){try{navigator.clipboard.writeText(d.text)}catch(e){}}),btn('Use as caption',function(){useInPost(d.text.slice(0,2200))},true));msg('cMsg','Done.')}
+  }catch(e){msg('cMsg',e.message,true)}$('cGo').disabled=false};
+
+// posts
+function fmt(t){return new Date(t).toLocaleString()}
+async function loadPosts(){
+  var l=await api('/api/posts'),box=$('postList');box.innerHTML='';
+  if(!l.length){box.append(el('p','Nothing scheduled yet.','hint'));return}
+  l.forEach(function(p){var d=el('div',undefined,'item'),h=el('div');h.append(el('b',fmt(p.at)+' · '+p.type),el('span',p.status,'pill '+p.status));
+    d.append(h,el('div',(p.caption||'').slice(0,160),'meta'));if(p.error&&p.status!=='posted')d.append(el('div',p.error,'meta'));
+    if(p.status==='failed')d.append(btn('Retry',async function(){await api('/api/posts/'+p.id+'/retry','POST');loadPosts()},true));
+    if(p.status!=='publishing')d.append(btn('Delete',async function(){await api('/api/posts/'+p.id,'DELETE');loadPosts()},true));
+    box.append(d)})}
+$('pFile').onchange=async function(){var f=this.files[0];if(!f)return;msg('pMsg','Uploading…');
+  try{var d=await api('/api/upload?name='+encodeURIComponent(f.name),'PUT',f,true);var c=$('pMedia');c.value=$('pType').value==='CAROUSEL'&&c.value?c.value+', '+d.url:d.url;msg('pMsg','Uploaded.')}catch(e){msg('pMsg',e.message,true)}};
+$('pAdd').onclick=async function(){
+  try{var w=$('pWhen').value;if(!w)throw new Error('Pick a date and time');
+    await api('/api/posts','POST',{type:$('pType').value,media:$('pMedia').value.split(/[\s,]+/).filter(Boolean),caption:$('pCap').value,first_comment:$('pFirst').value,ai:$('pAi').checked,at:new Date(w).getTime()});
+    msg('pMsg','Scheduled.');$('pMedia').value=$('pCap').value=$('pFirst').value='';loadPosts()}catch(e){msg('pMsg',e.message,true)}};
+
+// replies
+async function loadReplies(){
+  var d=await api('/api/drafts'),box=$('drafts');box.innerHTML='';
+  if(!d.length)box.append(el('p','No drafts.','hint'));
+  d.forEach(function(x){var it=el('div',undefined,'item');it.append(el('div',(x.kind==='dm'?'DM: ':'Comment: ')+x.text,'meta'));
+    var t=el('textarea');t.value=x.reply;it.append(t);if(x.dm)it.append(el('div','Also sends a private message: '+x.dm,'meta'));
+    it.append(btn('Approve and send',async function(){try{await api('/api/drafts/'+x.id+'/approve','POST',{reply:t.value});loadReplies()}catch(e){alert(e.message)}}),btn('Reject',async function(){await api('/api/drafts/'+x.id+'/reject','POST');loadReplies()},true));box.append(it)});
+  var r=await api('/api/review'),rb=$('review');rb.innerHTML='';
+  if(!r.length)rb.append(el('p','Nothing here.','hint'));
+  r.forEach(function(x){var it=el('div',undefined,'item');it.append(el('div',(x.kind==='dm'?'DM: ':'Comment: ')+x.text),el('div',fmt(x.at)+'. Answer this one on Instagram yourself.','meta'));
+    it.append(btn('Dismiss',async function(){await api('/api/review/'+x.id,'DELETE');loadReplies()},true));rb.append(it)})}
+
+// settings
+$('sProv').onchange=function(){var p=$('sProv').value;$('baseWrap').hidden=p!=='custom';$('sModel').value=p==='anthropic'?'claude-sonnet-4-6':p==='openai'?'gpt-4o-mini':''};
+$('sSave').onclick=async function(){
+  var kws=$('sKw').value.split('\n').map(function(l){var i=l.indexOf('=>');if(i<0)return null;return{match:l.slice(0,i).split(',').map(function(s){return s.trim()}).filter(Boolean),dm:l.slice(i+2).trim()}}).filter(Boolean);
+  try{await api('/api/settings','PUT',{ai_provider:$('sProv').value,ai_model:$('sModel').value,ai_base:$('sBase').value,ai_key:$('sKey').value,reply_mode:$('sMode').value,max_replies:$('sMax').value,paused:$('sPause').checked,brand:{persona:$('sPers').value,rules:$('sRules').value,keywordDMs:kws}});
+    if($('sKey').value)$('keyHint').textContent='(saved)';$('sKey').value='';msg('sMsg','Saved.')}catch(e){msg('sMsg',e.message,true)}};
+$('dDel').onclick=async function(){if(!confirm('Delete your account and all data? This cannot be undone.'))return;
+  try{await api('/api/me','DELETE',{password:$('dPw').value});out()}catch(e){msg('sMsg',e.message,true)}};
+
+if(tok)start();
+})();
+</script>
+</body>
+</html>
